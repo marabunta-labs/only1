@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Card from './components/Card'
+import Editor from './components/Editor'
 import Play from './components/Play'
 import { LANGS, useI18n, type Key, type Lang } from './i18n'
 import { buildCards, chosen, playDeck } from './lib/build'
@@ -11,7 +12,7 @@ import type { Item, LayoutOpts, Shape } from './lib/layout'
 import { loadAll } from './lib/render'
 import { autosave, parseDesign, restore } from './lib/store'
 import { track } from './lib/track'
-import { defaultDesign, type Design, type Picture, type PlayDeck, type Style } from './lib/types'
+import { defaultDesign, LOGO, type Design, type Picture, type PlayDeck, type Style } from './lib/types'
 
 type Step = 'pictures' | 'cards' | 'print' | 'play'
 const STEPS: [Step, Key][] = [['pictures', 'stepPictures'], ['cards', 'stepCards'], ['print', 'stepPrint'], ['play', 'stepPlay']]
@@ -57,6 +58,8 @@ export default function App() {
   const [backImage, setBackImage] = useState<HTMLImageElement>()
   const [built, setBuilt] = useState<{ from: Design; deck: PlayDeck } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const [marked, setMarked] = useState<Set<string>>(new Set()) // pictures ticked to remove together
+  const [editing, setEditing] = useState<string | null>(null) // picture open in the editor
 
   useEffect(() => {
     void restore().catch(() => null).then((saved) => { if (saved) setD(saved); setLoaded(true) })
@@ -106,6 +109,13 @@ export default function App() {
   const resize = (perCard: number) => setD((x) => ({ ...x, perCard, edits: {} }))
   // the biggest deck that the pictures already there can fill
   const smaller = ready ? undefined : [...SIZES].reverse().find((k) => symbolsNeeded(k) <= used.length)
+
+  const toggle = (id: string) => setMarked((m) => { const n = new Set(m); if (!n.delete(id)) n.add(id); return n })
+  const remove = (ids: Set<string>) => {
+    setD((x) => ({ ...x, pictures: x.pictures.filter((p) => !ids.has(p.id)), edits: {} }))
+    setMarked(new Set())
+  }
+  const edited = d.pictures.find((p) => p.id === editing)
 
   const addFiles = async (files: FileList | null) => {
     const bad: string[] = []
@@ -223,7 +233,7 @@ export default function App() {
                   <button>{t('add')}</button>
                 </form>
                 {!ready && <button onClick={fill}>{t('fill')}</button>}
-                {d.pictures.length > 0 && <button className="danger" onClick={() => confirm(t('confirmRemove')) && setD((x) => ({ ...x, pictures: [], edits: {} }))}>{t('removeAll')}</button>}
+                {d.pictures.length > 0 && <button className="danger" onClick={() => confirm(t('confirmRemove')) && remove(new Set(d.pictures.map((p) => p.id)))}>{t('removeAll')}</button>}
                 <p className="hint">{t('privacy')}</p>
               </>
             )}
@@ -247,6 +257,7 @@ export default function App() {
                 <label className="row"><span>{t('backText')}</span><input type="text" value={d.style.backText} maxLength={20} onChange={(e) => setStyle({ backText: e.target.value })} /></label>
                 <label className="btn">{t('backImage')}<input type="file" accept="image/*" hidden onChange={(e) => { void setBack(e.target.files?.[0]); e.target.value = '' }} /></label>
                 {d.style.backImage && <button onClick={() => setStyle({ backImage: '' })}>{t('noImage')}</button>}
+                {d.style.backImage !== LOGO && <button onClick={() => setStyle({ backImage: LOGO })}>{t('logoBack')}</button>}
                 <Card size={300} {...cardProps} backImage={backImage} label={t('back')} />
               </>
             )}
@@ -289,17 +300,27 @@ export default function App() {
                   <ol>{(['how1', 'how2', 'how3', 'how4'] as const).map((k) => <li key={k}>{t(k)}</li>)}</ol>
                 </div>
               ) : (
+                <>
+                <div className="bulk">
+                  <button onClick={() => setMarked(new Set(marked.size === d.pictures.length ? [] : d.pictures.map((p) => p.id)))}>{marked.size === d.pictures.length ? t('selectNone') : t('selectAll')}</button>
+                  {marked.size > 0 && <button className="danger" onClick={() => confirm(t('confirmSelected', { n: marked.size })) && remove(marked)}>{t('removeSelected', { n: marked.size })}</button>}
+                </div>
                 <ul className="pictures">
                   {d.pictures.map((p) => (
-                    <li key={p.id} className={used.includes(p) ? '' : 'off'}>
-                      <img src={p.url} alt={p.name} />
+                    <li key={p.id} className={[used.includes(p) ? '' : 'off', marked.has(p.id) ? 'marked' : ''].join(' ')}>
+                      <input type="checkbox" className="mark" aria-label={t('selectOne', { name: p.name })} checked={marked.has(p.id)} onChange={() => toggle(p.id)} />
+                      <img src={p.url} alt={p.name} onClick={() => toggle(p.id)} />
                       <span title={p.name}>{p.name}</span>
                       <label className="check"><input type="checkbox" checked={p.on} onChange={(e) => setPicture(p.id, { on: e.target.checked })} />{t('use')}</label>
                       <Slider label={t('size')} value={p.scale} min={0.6} max={1.6} step={0.05} show={`${Math.round(p.scale * 100)}%`} onChange={(scale) => setD((x) => ({ ...x, edits: {}, pictures: x.pictures.map((q) => (q.id === p.id ? { ...q, scale } : q)) }))} />
-                      <button onClick={() => setD((x) => ({ ...x, pictures: x.pictures.filter((q) => q.id !== p.id) }))}>{t('remove')}</button>
+                      <div className="btns">
+                        <button onClick={() => setEditing(p.id)}>{t('edit')}</button>
+                        <button onClick={() => { setD((x) => ({ ...x, pictures: x.pictures.filter((q) => q.id !== p.id) })); setMarked((m) => { const n = new Set(m); n.delete(p.id); return n }) }}>{t('remove')}</button>
+                      </div>
                     </li>
                   ))}
                 </ul>
+                </>
               )
             )}
 
@@ -339,6 +360,8 @@ export default function App() {
           </main>
         </div>
       )}
+      {edited && <Editor key={edited.id} t={t} picture={edited} onClose={() => setEditing(null)}
+        onSave={(url) => { setPicture(edited.id, { url, original: edited.original ?? edited.url }); setEditing(null) }} />}
     </div>
   )
 }

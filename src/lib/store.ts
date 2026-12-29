@@ -37,7 +37,7 @@ export function parseDesign(raw: unknown): Design | null {
   return {
     ...base, ...d, style,
     layout: { ...base.layout, ...d.layout },
-    pictures: d.pictures.filter((p) => isData(p?.url)),
+    pictures: d.pictures.filter((p) => isData(p?.url)).map((p) => (p.original === undefined || isData(p.original) ? p : { ...p, original: undefined })),
     edits: d.edits ?? {},
   } as Design
 }

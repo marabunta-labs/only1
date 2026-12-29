@@ -38,6 +38,12 @@ function toPicture(source: CanvasImageSource, sw: number, sh: number, clearWhite
   const c = canvas(Math.max(1, Math.round(sw * k)), Math.max(1, Math.round(sh * k)))
   const g = c.getContext('2d', { willReadFrequently: true })!
   g.drawImage(source, 0, 0, c.width, c.height)
+  return finish(c, clearWhite)
+}
+
+/** Trims the transparent borders and encodes; throws if nothing is left. */
+export function finish(c: HTMLCanvasElement, clearWhite = false) {
+  const g = c.getContext('2d', { willReadFrequently: true })!
   const d = g.getImageData(0, 0, c.width, c.height)
   if (clearWhite) { removeWhite(d); g.putImageData(d, 0, 0) }
   // trim transparent borders so every picture fills its place
