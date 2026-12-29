@@ -10,7 +10,7 @@
 - Play alone against the clock, or with up to 8 friends through an invite link.
 - English, Español, Français, Deutsch and Português.
 
-**Live: https://only1-marabunta-labs.vercel.app**
+**Live: https://only1-seven.vercel.app**
 
 No backend and no accounts. Pictures stay in the browser; in online matches they go to the other players over WebRTC ([PeerJS](https://peerjs.com) connects them).
 

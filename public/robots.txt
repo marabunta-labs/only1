@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://only1-marabunta-labs.vercel.app/sitemap.xml
+Sitemap: https://only1-seven.vercel.app/sitemap.xml
