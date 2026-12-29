@@ -1,0 +1,30 @@
+{
+  "name": "only1",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Make your own find-the-match card game from your pictures: print it or play it online.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "test": "node --test \"test/*.test.ts\"",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1",
+    "peerjs": "^1.5.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "oxlint": "^1.100.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.6"
+  }
+}

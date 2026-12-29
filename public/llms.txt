@@ -1,0 +1,10 @@
+# Only1
+
+> Upload your pictures and get a card game where any two cards share exactly one. Customise it, print it or play online with friends. Free, no account.
+
+## Pages
+- [Only1: make your own find-the-match card game from your pictures](https://only1-marabunta-labs.vercel.app/): Upload your pictures and get a card game where any two cards share exactly one. Customise it, print it or play online with friends. Free, no account.
+- [Privacy policy](https://only1-marabunta-labs.vercel.app/privacy.html): how pictures and data are handled.
+
+## About
+- [Marabunta Labs](https://marabunta-labs.vercel.app/): the lab that builds Only1 and other free tools.
