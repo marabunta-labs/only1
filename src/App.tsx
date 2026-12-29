@@ -102,13 +102,21 @@ export default function App() {
   const setPicture = (id: string, p: Partial<Picture>) => setD((x) => ({ ...x, pictures: x.pictures.map((q) => (q.id === id ? { ...q, ...p } : q)) }))
   const addPicture = (name: string, url: string) => setD((x) => ({ ...x, pictures: [...x.pictures, { id: crypto.randomUUID(), name, url, scale: 1, on: true }] }))
 
+  const go = (s: Step) => { setStep(s); scrollTo(0, 0) }
+  const resize = (perCard: number) => setD((x) => ({ ...x, perCard, edits: {} }))
+  // the biggest deck that the pictures already there can fill
+  const smaller = ready ? undefined : [...SIZES].reverse().find((k) => symbolsNeeded(k) <= used.length)
+
   const addFiles = async (files: FileList | null) => {
     const bad: string[] = []
+    let added = 0
     setBusy(true)
     for (const f of Array.from(files ?? [])) {
-      try { addPicture(f.name.replace(/\.\w+$/, ''), await fromFile(f, clearWhite)) } catch { bad.push(f.name) }
+      try { addPicture(f.name.replace(/\.\w+$/, ''), await fromFile(f, clearWhite)); added++ } catch { bad.push(f.name) }
     }
     setBusy(false)
+    // this import completed the deck: on to the cards
+    if (!ready && used.length + added >= need) go('cards')
     setStatus(bad.length ? t('readErr', { names: bad.join(', ') }) : '')
   }
   const addText = (e: React.FormEvent) => {
@@ -120,6 +128,7 @@ export default function App() {
   const fill = () => {
     const have = new Set(d.pictures.map((p) => p.name))
     EMOJIS.filter((e) => !have.has(e)).slice(0, need - used.length).forEach((e) => addPicture(e, fromText(e)))
+    go('cards')
   }
   const setBack = async (f?: File) => {
     if (!f) return
@@ -167,8 +176,8 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <strong className="logo">Only<em>1</em></strong>
-        <nav>{STEPS.map(([s, key]) => <button key={s} className={step === s ? 'on' : ''} onClick={() => setStep(s)}>{t(key)}</button>)}</nav>
+        <strong className="logo"><img src="/logo.svg" alt="" width="30" height="30" />Only<em>1</em></strong>
+        <nav>{STEPS.map(([s, key]) => <button key={s} className={step === s ? 'on' : ''} onClick={() => go(s)}>{t(key)}</button>)}</nav>
         <span className="spacer" />
         <select className="lang" aria-label={t('language')} value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
           {(Object.keys(LANGS) as Lang[]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
@@ -192,12 +201,18 @@ export default function App() {
             {step === 'pictures' && (
               <>
                 <p className="hint">{t('tagline')}</p>
+                {ready && <button className="primary" onClick={() => go('cards')}>{t('nextCards')}</button>}
+                <details className="help">
+                  <summary>{t('howTitle')}</summary>
+                  <ol>{(['how1', 'how2', 'how3', 'how4'] as const).map((k) => <li key={k}>{t(k)}</li>)}</ol>
+                </details>
                 <label className="row"><span>{t('deckSize')}</span>
-                  <select value={d.perCard} onChange={(e) => setD((x) => ({ ...x, perCard: +e.target.value, edits: {} }))}>
+                  <select value={d.perCard} onChange={(e) => resize(+e.target.value)}>
                     {SIZES.map((k) => <option key={k} value={k}>{k} — {t('deckNeeds', { cards: symbolsNeeded(k), n: symbolsNeeded(k) })}</option>)}
                   </select>
                 </label>
                 {count}
+                {smaller && <button className="primary" onClick={() => { resize(smaller); go('cards') }}>{t('useSmaller', { per: smaller, cards: symbolsNeeded(smaller) })}</button>}
                 <label className="drop">
                   <b>{t('upload')}</b><span>{t('uploadSub')}</span>
                   <input type="file" accept="image/*" multiple hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = '' }} />
@@ -215,6 +230,7 @@ export default function App() {
 
             {step === 'cards' && (
               <>
+                <button className="primary" onClick={() => go('print')}>{t('nextPrint')}</button>
                 <Seg<Shape> label={t('shape')} value={d.layout.shape} onChange={(shape) => setLayout({ shape })}
                   options={[['circle', t('circle')], ['square', t('square')], ['hexagon', t('hexagon')]]} />
                 <Color label={t('cardColor')} value={d.style.cardColor} onChange={(cardColor) => setStyle({ cardColor })} />
@@ -257,6 +273,7 @@ export default function App() {
               <button onClick={() => fileRef.current!.click()}>{t('openFile')}</button>
               <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = '' }} />
             </div>
+            <p className="hint">{t('saveHint')}</p>
             <button className="ghost" onClick={() => { setJoining(true); setStep('play') }}>{t('joinTitle')}</button>
             <footer>
               <small><a href="https://ko-fi.com/marabunta" target="_blank" rel="noopener noreferrer"
@@ -269,7 +286,7 @@ export default function App() {
               d.pictures.length === 0 ? (
                 <div className="empty">
                   <Card size={600} {...cardProps} items={cards[0]} label={t('cardN', { n: 1 })} />
-                  <p>{t('tagline')}</p>
+                  <ol>{(['how1', 'how2', 'how3', 'how4'] as const).map((k) => <li key={k}>{t(k)}</li>)}</ol>
                 </div>
               ) : (
                 <ul className="pictures">

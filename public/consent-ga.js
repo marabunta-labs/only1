@@ -86,6 +86,13 @@
     s.onload = function () {
       window.posthog.init(PH_KEY, {
         api_host: PH_HOST, capture_pageview: true, capture_exceptions: true,
+        before_send: function (e) {
+          // no query or fragment: that is where sign-in codes and tokens travel
+          ["$current_url", "$referrer"].forEach(function (k) {
+            if (e && typeof e.properties[k] === "string") e.properties[k] = e.properties[k].split(/[?#]/)[0];
+          });
+          return e;
+        },
         autocapture: false, disable_session_recording: true, person_profiles: "identified_only"
       });
     };
