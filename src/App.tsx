@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Card from './components/Card'
 import Editor from './components/Editor'
+import More from './components/More'
 import Play from './components/Play'
 import { LANGS, useI18n, type Key, type Lang } from './i18n'
 import { buildCards, chosen, playDeck } from './lib/build'
@@ -50,6 +51,7 @@ export default function App() {
   const [clearWhite, setClearWhite] = useState(false)
   const [text, setText] = useState('')
   const [status, setStatus] = useState('')
+  const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(0) // card being looked at
   const [sel, setSel] = useState<number | null>(null)
@@ -105,7 +107,7 @@ export default function App() {
   const setPicture = (id: string, p: Partial<Picture>) => setD((x) => ({ ...x, pictures: x.pictures.map((q) => (q.id === id ? { ...q, ...p } : q)) }))
   const addPicture = (name: string, url: string) => setD((x) => ({ ...x, pictures: [...x.pictures, { id: crypto.randomUUID(), name, url, scale: 1, on: true }] }))
 
-  const go = (s: Step) => { setStep(s); scrollTo(0, 0) }
+  const go = (s: Step) => { setStep(s); setSaved(false); scrollTo(0, 0) }
   const resize = (perCard: number) => setD((x) => ({ ...x, perCard, edits: {} }))
   // the biggest deck that the pictures already there can fill
   const smaller = ready ? undefined : [...SIZES].reverse().find((k) => symbolsNeeded(k) <= used.length)
@@ -166,6 +168,7 @@ export default function App() {
     await exportPdf(playDeck(d, cards), page, fileName, (done, total) => setStatus(t('working', { done, total })))
     track('export_pdf', { per_card: d.perCard })
     setStatus('')
+    setSaved(true)
     setBusy(false)
   }
   const leavePlay = () => {
@@ -279,6 +282,7 @@ export default function App() {
             )}
 
             {status && <p className="busy" role="status">{status}</p>}
+            {saved && <More here="only1" lang={lang} place="saved" />}
             <div className="btns">
               <button onClick={save} disabled={!d.pictures.length}>{t('saveFile')}</button>
               <button onClick={() => fileRef.current!.click()}>{t('openFile')}</button>
@@ -287,6 +291,7 @@ export default function App() {
             <p className="hint">{t('saveHint')}</p>
             <button className="ghost" onClick={() => { setJoining(true); setStep('play') }}>{t('joinTitle')}</button>
             <footer>
+              {!saved && <More here="only1" lang={lang} place="foot" />}
               <small><a href="https://ko-fi.com/marabunta" target="_blank" rel="noopener noreferrer"
                 onClick={() => track('kofi_click', { project: 'only1', link_url: 'https://ko-fi.com/marabunta' })}>{t('kofiText')}</a> · <a href="https://marabunta-labs.vercel.app">Marabunta Labs</a> · <a href="/privacy.html">{t('privacyLink')}</a></small>
             </footer>
