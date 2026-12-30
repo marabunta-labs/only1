@@ -324,10 +324,6 @@ export default function App() {
                 </div>
               </>
             )}
-            <footer>
-              <small><a href="https://ko-fi.com/marabunta" target="_blank" rel="noopener noreferrer"
-                onClick={() => track('kofi_click', { project: 'only1', link_url: 'https://ko-fi.com/marabunta' })}>{t('kofiText')}</a> · <a href="https://marabunta-labs.vercel.app">Marabunta Labs</a> · <a href="/privacy.html">{t('privacyLink')}</a></small>
-            </footer>
             {step !== 'print' && (
               <div className="next">
                 {step === 'pictures' && count}
@@ -406,6 +402,10 @@ export default function App() {
           </main>
         </div>
       )}
+      <footer>
+        <small><a href="https://ko-fi.com/marabunta" target="_blank" rel="noopener noreferrer"
+          onClick={() => track('kofi_click', { project: 'only1', link_url: 'https://ko-fi.com/marabunta' })}>{t('kofiText')}</a> · <a href="https://marabunta-labs.vercel.app">Marabunta Labs</a> · <a href="/privacy.html">{t('privacyLink')}</a></small>
+      </footer>
       {photos && <Faces t={t} photos={photos} onAdd={addFaces} onClose={() => setPhotos(null)} />}
       {edited && <Editor key={edited.id} t={t} picture={edited} onClose={() => setEditing(null)}
         onSave={(url) => { setPicture(edited.id, { url, original: edited.original ?? edited.url }); setEditing(null) }} />}
