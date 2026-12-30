@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Card from './components/Card'
 import Editor from './components/Editor'
-import Faces from './components/Faces'
+import Faces, { type Chosen, type Photo } from './components/Faces'
 import More from './components/More'
 import Play from './components/Play'
 import { LANGS, useI18n, type Key, type Lang } from './i18n'
@@ -9,7 +9,6 @@ import { buildCards, chosen, playDeck } from './lib/build'
 import { SIZES, symbolsNeeded } from './lib/deck'
 import { EMOJIS } from './lib/emojis'
 import { download, exportPdf, exportPng, perPage, type PageOpts } from './lib/export'
-import type { Face } from './lib/faces'
 import { fromFile, fromText, shrink } from './lib/images'
 import type { Item, LayoutOpts, Shape } from './lib/layout'
 import { loadAll } from './lib/render'
@@ -17,7 +16,7 @@ import { autosave, parseDesign, restore } from './lib/store'
 import { track } from './lib/track'
 import { defaultDesign, LOGO, type Design, type Picture, type PlayDeck, type Style } from './lib/types'
 
-type Step = 'pictures' | 'cards' | 'print' | 'play'
+type Step = 'pictures' | 'cards' | 'print' | 'play' | 'more'
 const STEPS: [Step, Key][] = [['pictures', 'stepPictures'], ['cards', 'stepCards'], ['print', 'stepPrint'], ['play', 'stepPlay']]
 const JOIN = new URLSearchParams(location.search).get('join')?.toUpperCase() ?? ''
 // the invite code must not reach analytics: this runs before the consent script
@@ -53,7 +52,7 @@ export default function App() {
   const [clearWhite, setClearWhite] = useState(false)
   const [text, setText] = useState('')
   const [status, setStatus] = useState('')
-  const [saved, setSaved] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(0) // card being looked at
   const [sel, setSel] = useState<number | null>(null)
@@ -64,7 +63,8 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [marked, setMarked] = useState<Set<string>>(new Set()) // pictures ticked to remove together
   const [editing, setEditing] = useState<string | null>(null) // picture open in the editor
-  const [photos, setPhotos] = useState<File[]>([]) // where to look for faces
+  const [photos, setPhotos] = useState<Photo[] | null>(null) // where to look for faces
+  const files = useRef(new Map<string, File>()) // pictures as they came, with all their pixels, until the page is closed
 
   useEffect(() => {
     void restore().catch(() => null).then((saved) => { if (saved) setD(saved); setLoaded(true) })
@@ -108,9 +108,9 @@ export default function App() {
   const setStyle = (s: Partial<Style>) => setD((x) => ({ ...x, style: { ...x.style, ...s } }))
   const setLayout = (l: Partial<LayoutOpts>) => setD((x) => ({ ...x, layout: { ...x.layout, ...l }, edits: {} }))
   const setPicture = (id: string, p: Partial<Picture>) => setD((x) => ({ ...x, pictures: x.pictures.map((q) => (q.id === id ? { ...q, ...p } : q)) }))
-  const addPicture = (name: string, url: string, original?: string) => setD((x) => ({ ...x, pictures: [...x.pictures, { id: crypto.randomUUID(), name, url, scale: 1, on: true, original }] }))
+  const addPicture = (name: string, url: string, more?: Partial<Picture>) => setD((x) => ({ ...x, pictures: [...x.pictures, { id: crypto.randomUUID(), name, url, scale: 1, on: true, ...more }] }))
 
-  const go = (s: Step) => { setStep(s); setSaved(false); scrollTo(0, 0) }
+  const go = (s: Step) => { setStep(s); scrollTo(0, 0) }
   const resize = (perCard: number) => setD((x) => ({ ...x, perCard, edits: {} }))
   // the biggest deck that the pictures already there can fill
   const smaller = ready ? undefined : [...SIZES].reverse().find((k) => symbolsNeeded(k) <= used.length)
@@ -122,36 +122,52 @@ export default function App() {
   }
   const edited = d.pictures.find((p) => p.id === editing)
 
-  // an import that completes the deck: on to the cards
-  const advance = (added: number) => { if (!ready && used.length + added >= need) go('cards') }
-
-  const addFiles = async (files: FileList | null) => {
+  const addFiles = async (list: File[]) => {
     const bad: string[] = []
-    let added = 0
+    setStatus('')
     setBusy(true)
-    for (const f of Array.from(files ?? [])) {
-      try { addPicture(f.name.replace(/\.\w+$/, ''), await fromFile(f, clearWhite)); added++ } catch { bad.push(f.name) }
+    for (const f of list) {
+      const id = crypto.randomUUID()
+      try { addPicture(f.name.replace(/\.\w+$/, ''), await fromFile(f, clearWhite), { id }); files.current.set(id, f) } catch { bad.push(f.name) }
     }
     setBusy(false)
-    advance(added)
     setStatus(bad.length ? t('readErr', { names: bad.join(', ') }) : '')
   }
-  const addFaces = (faces: Face[]) => {
-    faces.forEach((f, i) => addPicture(t('faceN', { n: d.pictures.length + i + 1 }), f.url, f.original))
-    track('faces_added', { count: faces.length })
-    setPhotos([])
-    advance(faces.length)
+  const drop = (e: React.DragEvent) => {
+    e.preventDefault()
+    setDragging(false)
+    if (step === 'play' || photos || edited) return
+    go('pictures')
+    const list = Array.from(e.dataTransfer.files)
+    if (list.length) void addFiles(list)
+    else setStatus(t('dropErr'))
+  }
+
+  // the photos ticked, or all of them
+  const people = d.pictures.filter((p) => p.photo !== false && (!marked.size || marked.has(p.id)))
+  const addFaces = (faces: Chosen[], cut: string) => {
+    setD((x) => {
+      let n = x.pictures.filter((p) => p.photo === false).length
+      // each photo gives way to the faces chosen from it
+      const pictures = x.pictures.flatMap((p) => {
+        const here = faces.filter((f) => f.from === p.id)
+        return here.length ? here.map((f): Picture => ({ id: crypto.randomUUID(), name: f.alone ? p.name : t('faceN', { n: ++n }), url: f.url, original: f.original, scale: 1, on: true, photo: false })) : [p]
+      })
+      return { ...x, pictures, edits: {} }
+    })
+    setMarked(new Set())
+    setPhotos(null)
+    track('faces_added', { count: faces.length, cut })
   }
   const addText = (e: React.FormEvent) => {
     e.preventDefault()
     if (!text.trim()) return
-    addPicture(text.trim(), fromText(text.trim()))
+    addPicture(text.trim(), fromText(text.trim()), { photo: false })
     setText('')
   }
   const fill = () => {
     const have = new Set(d.pictures.map((p) => p.name))
-    EMOJIS.filter((e) => !have.has(e)).slice(0, need - used.length).forEach((e) => addPicture(e, fromText(e)))
-    go('cards')
+    EMOJIS.filter((e) => !have.has(e)).slice(0, need - used.length).forEach((e) => addPicture(e, fromText(e), { photo: false }))
   }
   const setBack = async (f?: File) => {
     if (!f) return
@@ -179,12 +195,11 @@ export default function App() {
     await exportPdf(playDeck(d, cards), page, fileName, (done, total) => setStatus(t('working', { done, total })))
     track('export_pdf', { per_card: d.perCard })
     setStatus('')
-    setSaved(true)
     setBusy(false)
   }
   const leavePlay = () => {
     if (joining) { setJoining(false); setJoin('') }
-    setStep('pictures')
+    if (!joining || !ready) setStep('pictures')
   }
 
   const selected = sel === null ? undefined : cards[current].find((i) => i.s === sel)
@@ -198,19 +213,21 @@ export default function App() {
   )
 
   return (
-    <div className="app">
+    <div className={dragging ? 'app dragging' : 'app'} onDrop={drop} onDragOver={(e) => { e.preventDefault(); setDragging(step !== 'play') }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}>
       <header>
         <strong className="logo"><img src="/logo.svg" alt="" width="30" height="30" />Only<em>1</em></strong>
         <nav>{STEPS.map(([s, key]) => <button key={s} className={step === s ? 'on' : ''} onClick={() => go(s)}>{t(key)}</button>)}</nav>
         <span className="spacer" />
+        <button className={step === 'more' ? 'on' : 'ghost'} onClick={() => go('more')}>{t('moreTab')}</button>
         <select className="lang" aria-label={t('language')} value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
           {(Object.keys(LANGS) as Lang[]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
         </select>
       </header>
 
-      {step === 'play' ? (
+      {step === 'more' ? <main className="play"><More here="only1" lang={lang} place="home" /></main> : step === 'play' ? (
         ready || joining ? (
-          joining || deck ? <Play t={t} deck={deck} joinCode={join} onExit={leavePlay} /> : <main className="play" />
+          joining || deck ? <Play key={String(joining)} t={t} deck={deck} joinCode={join} onExit={leavePlay} onJoin={() => setJoining(true)} /> : <main className="play" />
         ) : (
           <main className="play">
             <p>{t('needAll')}</p>
@@ -225,7 +242,6 @@ export default function App() {
             {step === 'pictures' && (
               <>
                 <p className="hint">{t('tagline')}</p>
-                {ready && <button className="primary" onClick={() => go('cards')}>{t('nextCards')}</button>}
                 <details className="help">
                   <summary>{t('howTitle')}</summary>
                   <ol>{(['how1', 'how2', 'how3', 'how4'] as const).map((k) => <li key={k}>{t(k)}</li>)}</ol>
@@ -235,14 +251,18 @@ export default function App() {
                     {SIZES.map((k) => <option key={k} value={k}>{k} — {t('deckNeeds', { cards: symbolsNeeded(k), n: symbolsNeeded(k) })}</option>)}
                   </select>
                 </label>
-                {count}
-                {smaller && <button className="primary" onClick={() => { resize(smaller); go('cards') }}>{t('useSmaller', { per: smaller, cards: symbolsNeeded(smaller) })}</button>}
                 <label className="drop">
                   <b>{t('upload')}</b><span>{t('uploadSub')}</span>
-                  <input type="file" accept="image/*" multiple hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = '' }} />
+                  <input type="file" accept="image/*" multiple hidden onChange={(e) => { void addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
                 </label>
                 <label className="check"><input type="checkbox" checked={clearWhite} onChange={(e) => setClearWhite(e.target.checked)} />{t('clearWhite')}</label>
-                <label className="btn">{t('faces')}<input type="file" accept="image/*" multiple hidden onChange={(e) => { setPhotos(Array.from(e.target.files ?? [])); e.target.value = '' }} /></label>
+                {status && <p className="busy" role="status">{status}</p>}
+                {people.length > 0 && (
+                  <div className="tip">
+                    <p className="hint">{t('facesTip')}</p>
+                    <button disabled={busy} onClick={() => setPhotos(people.map((p) => ({ id: p.id, name: p.name, source: files.current.get(p.id) ?? p.original ?? p.url })))}>{t('faces')}{marked.size > 0 && ` (${people.length})`}</button>
+                  </div>
+                )}
                 <form className="inline" onSubmit={addText}>
                   <input type="text" value={text} maxLength={20} placeholder={t('addText')} aria-label={t('addText')} onChange={(e) => setText(e.target.value)} />
                   <button>{t('add')}</button>
@@ -255,7 +275,6 @@ export default function App() {
 
             {step === 'cards' && (
               <>
-                <button className="primary" onClick={() => go('print')}>{t('nextPrint')}</button>
                 <Seg<Shape> label={t('shape')} value={d.layout.shape} onChange={(shape) => setLayout({ shape })}
                   options={[['circle', t('circle')], ['square', t('square')], ['hexagon', t('hexagon')]]} />
                 <Color label={t('cardColor')} value={d.style.cardColor} onChange={(cardColor) => setStyle({ cardColor })} />
@@ -293,23 +312,33 @@ export default function App() {
               </>
             )}
 
-            {status && <p className="busy" role="status">{status}</p>}
-            {saved && <More here="only1" lang={lang} place="saved" />}
-            <div className="btns">
-              <button onClick={save} disabled={!d.pictures.length}>{t('saveFile')}</button>
-              <button onClick={() => fileRef.current!.click()}>{t('openFile')}</button>
-              <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = '' }} />
-            </div>
-            <p className="hint">{t('saveHint')}</p>
-            <button className="ghost" onClick={() => { setJoining(true); setStep('play') }}>{t('joinTitle')}</button>
+            {status && step !== 'pictures' && <p className="busy" role="status">{status}</p>}
+            {step === 'print' && (
+              <>
+                <h3>{t('copyTitle')}</h3>
+                <p className="hint">{t('saveHint')}</p>
+                <div className="btns">
+                  <button onClick={save} disabled={!d.pictures.length}>{t('saveFile')}</button>
+                  <button onClick={() => fileRef.current!.click()}>{t('openFile')}</button>
+                  <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = '' }} />
+                </div>
+              </>
+            )}
             <footer>
-              {!saved && <More here="only1" lang={lang} place="foot" />}
               <small><a href="https://ko-fi.com/marabunta" target="_blank" rel="noopener noreferrer"
                 onClick={() => track('kofi_click', { project: 'only1', link_url: 'https://ko-fi.com/marabunta' })}>{t('kofiText')}</a> · <a href="https://marabunta-labs.vercel.app">Marabunta Labs</a> · <a href="/privacy.html">{t('privacyLink')}</a></small>
             </footer>
+            {step !== 'print' && (
+              <div className="next">
+                {step === 'pictures' && count}
+                {step === 'cards' ? <button className="primary" onClick={() => go('print')}>{t('nextPrint')}</button>
+                  : smaller ? <button className="primary" onClick={() => { resize(smaller); go('cards') }}>{t('useSmaller', { per: smaller, cards: symbolsNeeded(smaller) })}</button>
+                    : <button className="primary" disabled={!ready} onClick={() => go('cards')}>{t('nextCards')}</button>}
+              </div>
+            )}
           </aside>
 
-          <main className="work" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void addFiles(e.dataTransfer.files) }}>
+          <main className="work">
             {step === 'pictures' && (
               d.pictures.length === 0 ? (
                 <div className="empty">
@@ -377,7 +406,7 @@ export default function App() {
           </main>
         </div>
       )}
-      {photos.length > 0 && <Faces t={t} files={photos} onAdd={addFaces} onClose={() => setPhotos([])} />}
+      {photos && <Faces t={t} photos={photos} onAdd={addFaces} onClose={() => setPhotos(null)} />}
       {edited && <Editor key={edited.id} t={t} picture={edited} onClose={() => setEditing(null)}
         onSave={(url) => { setPicture(edited.id, { url, original: edited.original ?? edited.url }); setEditing(null) }} />}
     </div>

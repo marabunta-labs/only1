@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { headOval, keepBest, rounds, type Point, type Seen } from '../src/lib/heads.ts'
+import { headOval, keepBest, onlyHead, rounds, type Point, type Seen } from '../src/lib/heads.ts'
 
 /** A face of 100 x 140 around a centre, turned by `angle`, with only the points that matter in place. */
 function face(cx: number, cy: number, angle = 0): Point[] {
@@ -47,4 +47,16 @@ test('a face seen twice counts once, and the whole one stays', () => {
   assert.equal(found[0].whole, true)
   // someone right beside, in a wide photo
   assert.equal(keepBest(found, share(full, face(402, 200)), full, W, H).length, 2)
+})
+
+test('a mask keeps the head in the middle, without the one that touches it or loose pieces', () => {
+  const size = 200, own = { x: 100, y: 100, rx: 30, ry: 40, angle: 0 }, other = { x: 165, y: 100, rx: 30, ry: 40, angle: 0 }
+  const mask = new Uint8ClampedArray(size * size), at = (x: number, y: number) => y * size + x
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if ((x > 65 && x < 198 && y > 60 && y < 140) || (x < 10 && y < 10)) mask[at(x, y)] = 255
+  assert.equal(onlyHead(mask, size, own, [other]), true)
+  assert.equal(mask[at(100, 100)], 255)
+  assert.equal(mask[at(70, 100)], 255)
+  assert.equal(mask[at(160, 100)], 0)
+  assert.equal(mask[at(5, 5)], 0)
+  assert.equal(onlyHead(new Uint8ClampedArray(size * size), size, own, []), false)
 })

@@ -41,3 +41,39 @@ export function headOval(points: Point[]): Oval {
   const ry = (h * 1.5) / 2, a = (x0 + x1) / 2, b = y1 + h * 0.08 - ry
   return { x: a * ux - b * uy, y: a * uy + b * ux, rx: Math.max(((x1 - x0) * 1.3) / 2, ry * 0.74), ry, angle }
 }
+
+/** How far a point is from the middle of a head: 1 on the edge of its oval. */
+export function away(o: Oval, x: number, y: number) {
+  const dx = x - o.x, dy = y - o.y, c = Math.cos(o.angle), s = Math.sin(o.angle)
+  return Math.hypot((dx * c + dy * s) / o.rx, (dy * c - dx * s) / o.ry)
+}
+
+/** Leaves in a mask (0 to 255, `size` pixels a side) only the head of `own`: nothing nearer to another head, nor loose pieces. False if hardly anything is left. */
+export function onlyHead(mask: Uint8ClampedArray, size: number, own: Oval, others: Oval[]): boolean {
+  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
+    if (!mask[i] || !others.length) continue
+    const d = away(own, x, y)
+    // outside its own oval and close to another head, it is most likely the hair of the other
+    if (d > 0.6 && others.some((o) => away(o, x, y) < (d > 1.08 ? d * 1.2 : d))) mask[i] = 0
+  }
+  const joined = new Uint8Array(size * size), stack: number[] = []
+  const visit = (i: number) => { if (!joined[i] && mask[i] > 100) { joined[i] = 1; stack.push(i) } }
+  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) if (away(own, x, y) < 0.5) visit(i)
+  let area = 0
+  while (stack.length) {
+    const i = stack.pop()!, x = i % size
+    area++
+    if (x > 0) visit(i - 1)
+    if (x < size - 1) visit(i + 1)
+    if (i >= size) visit(i - size)
+    if (i < size * (size - 1)) visit(i + size)
+  }
+  // the soft edge stays with what it surrounds
+  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) {
+    if (!mask[i] || joined[i]) continue
+    let near = false
+    for (let v = Math.max(0, y - 3); v <= Math.min(size - 1, y + 3) && !near; v++) for (let u = Math.max(0, x - 3); u <= Math.min(size - 1, x + 3); u++) if (joined[v * size + u]) { near = true; break }
+    if (!near) mask[i] = 0
+  }
+  return area > Math.PI * own.rx * own.ry * 0.4
+}

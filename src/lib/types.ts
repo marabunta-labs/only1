@@ -6,6 +6,7 @@ export type Picture = {
   url: string // data URL
   scale: number // relative size on the cards
   on: boolean // may be used in the deck
+  photo?: false // not a photo to look for faces in: an emoji, a word or a face already cut
   original?: string // before being cut: as it was added, or what is around a face
 }
 

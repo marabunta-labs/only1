@@ -6,7 +6,7 @@ import { track } from '../lib/track'
 import type { PlayDeck } from '../lib/types'
 import Card from './Card'
 
-type Props = { t: T; deck: PlayDeck | null; joinCode: string; onExit: () => void }
+type Props = { t: T; deck: PlayDeck | null; joinCode: string; onExit: () => void; onJoin: () => void }
 const NAME = 'only1.name'
 const PENALTY = 3000
 
@@ -34,7 +34,7 @@ function Board({ t, room, session, locked, miss }: { t: T; room: Room; session: 
   )
 }
 
-export default function Play({ t, deck, joinCode, onExit }: Props) {
+export default function Play({ t, deck, joinCode, onExit, onJoin }: Props) {
   const [name, setName] = useState(() => localStorage.getItem(NAME) ?? '')
   const [code, setCode] = useState(joinCode)
   const [session, setSession] = useState<Session | null>(null)
@@ -123,6 +123,10 @@ export default function Play({ t, deck, joinCode, onExit }: Props) {
           <h2>{t('host')}</h2><p className="hint">{t('hostD')}</p>
           {nameInput}
           <button className="primary" disabled={!name.trim()} onClick={() => void open(() => hostRoom(deck, name, events))}>{t('create')}</button>
+        </div>
+        <div className="panel">
+          <h2>{t('joinTitle')}</h2><p className="hint">{t('joinD')}</p>
+          <button className="primary" onClick={onJoin}>{t('join')}</button>
         </div>
       </div>
     ) : (
