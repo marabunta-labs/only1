@@ -6,7 +6,7 @@ export type Picture = {
   url: string // data URL
   scale: number // relative size on the cards
   on: boolean // may be used in the deck
-  original?: string // as it was added, kept once it has been edited
+  original?: string // before being cut: as it was added, or what is around a face
 }
 
 export type Style = {

@@ -2,6 +2,8 @@
 
 > Upload your pictures and get a card game where any two cards share exactly one. Customise it, print it or play online with friends. Free, no account.
 
+It can also find the faces in your photos, groups included, and cut them out for the cards. That happens in the browser; the photos are not uploaded.
+
 ## Pages
 - [Only1: make your own find-the-match card game from your pictures](https://only1-seven.vercel.app/): Upload your pictures and get a card game where any two cards share exactly one. Customise it, print it or play online with friends. Free, no account.
 - [Privacy policy](https://only1-seven.vercel.app/privacy.html): how pictures and data are handled.

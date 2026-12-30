@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Card from './components/Card'
 import Editor from './components/Editor'
+import Faces from './components/Faces'
 import More from './components/More'
 import Play from './components/Play'
 import { LANGS, useI18n, type Key, type Lang } from './i18n'
@@ -8,6 +9,7 @@ import { buildCards, chosen, playDeck } from './lib/build'
 import { SIZES, symbolsNeeded } from './lib/deck'
 import { EMOJIS } from './lib/emojis'
 import { download, exportPdf, exportPng, perPage, type PageOpts } from './lib/export'
+import type { Face } from './lib/faces'
 import { fromFile, fromText, shrink } from './lib/images'
 import type { Item, LayoutOpts, Shape } from './lib/layout'
 import { loadAll } from './lib/render'
@@ -62,6 +64,7 @@ export default function App() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [marked, setMarked] = useState<Set<string>>(new Set()) // pictures ticked to remove together
   const [editing, setEditing] = useState<string | null>(null) // picture open in the editor
+  const [photos, setPhotos] = useState<File[]>([]) // where to look for faces
 
   useEffect(() => {
     void restore().catch(() => null).then((saved) => { if (saved) setD(saved); setLoaded(true) })
@@ -105,7 +108,7 @@ export default function App() {
   const setStyle = (s: Partial<Style>) => setD((x) => ({ ...x, style: { ...x.style, ...s } }))
   const setLayout = (l: Partial<LayoutOpts>) => setD((x) => ({ ...x, layout: { ...x.layout, ...l }, edits: {} }))
   const setPicture = (id: string, p: Partial<Picture>) => setD((x) => ({ ...x, pictures: x.pictures.map((q) => (q.id === id ? { ...q, ...p } : q)) }))
-  const addPicture = (name: string, url: string) => setD((x) => ({ ...x, pictures: [...x.pictures, { id: crypto.randomUUID(), name, url, scale: 1, on: true }] }))
+  const addPicture = (name: string, url: string, original?: string) => setD((x) => ({ ...x, pictures: [...x.pictures, { id: crypto.randomUUID(), name, url, scale: 1, on: true, original }] }))
 
   const go = (s: Step) => { setStep(s); setSaved(false); scrollTo(0, 0) }
   const resize = (perCard: number) => setD((x) => ({ ...x, perCard, edits: {} }))
@@ -119,6 +122,9 @@ export default function App() {
   }
   const edited = d.pictures.find((p) => p.id === editing)
 
+  // an import that completes the deck: on to the cards
+  const advance = (added: number) => { if (!ready && used.length + added >= need) go('cards') }
+
   const addFiles = async (files: FileList | null) => {
     const bad: string[] = []
     let added = 0
@@ -127,9 +133,14 @@ export default function App() {
       try { addPicture(f.name.replace(/\.\w+$/, ''), await fromFile(f, clearWhite)); added++ } catch { bad.push(f.name) }
     }
     setBusy(false)
-    // this import completed the deck: on to the cards
-    if (!ready && used.length + added >= need) go('cards')
+    advance(added)
     setStatus(bad.length ? t('readErr', { names: bad.join(', ') }) : '')
+  }
+  const addFaces = (faces: Face[]) => {
+    faces.forEach((f, i) => addPicture(t('faceN', { n: d.pictures.length + i + 1 }), f.url, f.original))
+    track('faces_added', { count: faces.length })
+    setPhotos([])
+    advance(faces.length)
   }
   const addText = (e: React.FormEvent) => {
     e.preventDefault()
@@ -231,6 +242,7 @@ export default function App() {
                   <input type="file" accept="image/*" multiple hidden onChange={(e) => { void addFiles(e.target.files); e.target.value = '' }} />
                 </label>
                 <label className="check"><input type="checkbox" checked={clearWhite} onChange={(e) => setClearWhite(e.target.checked)} />{t('clearWhite')}</label>
+                <label className="btn">{t('faces')}<input type="file" accept="image/*" multiple hidden onChange={(e) => { setPhotos(Array.from(e.target.files ?? [])); e.target.value = '' }} /></label>
                 <form className="inline" onSubmit={addText}>
                   <input type="text" value={text} maxLength={20} placeholder={t('addText')} aria-label={t('addText')} onChange={(e) => setText(e.target.value)} />
                   <button>{t('add')}</button>
@@ -365,6 +377,7 @@ export default function App() {
           </main>
         </div>
       )}
+      {photos.length > 0 && <Faces t={t} files={photos} onAdd={addFaces} onClose={() => setPhotos([])} />}
       {edited && <Editor key={edited.id} t={t} picture={edited} onClose={() => setEditing(null)}
         onSave={(url) => { setPicture(edited.id, { url, original: edited.original ?? edited.url }); setEditing(null) }} />}
     </div>
